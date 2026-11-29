@@ -1,0 +1,93 @@
+# FlagLens — Self-Hosted Flagsmith v2.291.0+ Postgres-Only Experimentation Stack
+# Runs cleanly on a 16GB RAM laptop: NO Kafka, NO ClickHouse, NO Redis required.
+#
+# Quickstart:
+#   cp .env.example .env && docker compose up -d
+#   make demo
+
+services:
+  postgres:
+    image: postgres:15.5-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-flagsmith}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flagsmith_local_dev_password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-flagsmith}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+  migrate-db:
+    image: docker.flagsmith.com/flagsmith/flagsmith:latest
+    command: migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-flagsmith_local_dev_password}@postgres:5432/${POSTGRES_DB:-flagsmith}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-dev-only-change-in-env}
+      EXPERIMENTATION_ENABLED: "true"
+      USE_POSTGRES_FOR_ANALYTICS: "true"
+      WAREHOUSE_CREDENTIALS_SECRET: ${WAREHOUSE_CREDENTIALS_SECRET:-}
+      TASK_RUN_METHOD: TASK_PROCESSOR
+
+  flagsmith:
+    image: docker.flagsmith.com/flagsmith/flagsmith:latest
+    command: serve
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate-db:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-flagsmith_local_dev_password}@postgres:5432/${POSTGRES_DB:-flagsmith}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-dev-only-change-in-env}
+      EXPERIMENTATION_ENABLED: "true"
+      USE_POSTGRES_FOR_ANALYTICS: "true"
+      WAREHOUSE_CREDENTIALS_SECRET: ${WAREHOUSE_CREDENTIALS_SECRET:-}
+      FLAGSMITH_DOMAIN: ${FLAGSMITH_DOMAIN:-localhost:8000}
+      CACHE_ENVIRONMENT_DOCUMENT_SECONDS: ${CACHE_ENVIRONMENT_DOCUMENT_SECONDS:-15}
+      TASK_RUN_METHOD: TASK_PROCESSOR
+      ENABLE_ADMIN_ACCESS_USER_PASS: "true"
+      ALLOW_REGISTRATION_WITHOUT_INVITE: "true"
+      CORS_ORIGIN_ALLOW_ALL: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  flagsmith-task-processor:
+    image: docker.flagsmith.com/flagsmith/flagsmith:latest
+    command: run-task-processor
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate-db:
+        condition: service_completed_successfully
+      flagsmith:
+        condition: service_healthy
+    ports:
+      - "8001:8000"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-flagsmith_local_dev_password}@postgres:5432/${POSTGRES_DB:-flagsmith}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-dev-only-change-in-env}
+      EXPERIMENTATION_ENABLED: "true"
+      USE_POSTGRES_FOR_ANALYTICS: "true"
+      WAREHOUSE_CREDENTIALS_SECRET: ${WAREHOUSE_CREDENTIALS_SECRET:-}
+      FLAGSMITH_DOMAIN: ${FLAGSMITH_DOMAIN:-localhost:8000}
+      CACHE_ENVIRONMENT_DOCUMENT_SECONDS: ${CACHE_ENVIRONMENT_DOCUMENT_SECONDS:-15}
+      TASK_RUN_METHOD: TASK_PROCESSOR
+
+volumes:
+  pgdata:

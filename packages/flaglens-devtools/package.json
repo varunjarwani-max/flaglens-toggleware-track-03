@@ -1,0 +1,33 @@
+{
+  "name": "@flaglens/devtools",
+  "version": "0.1.0",
+  "description": "Drop-in Browser DevTools Overlay and Experiment Doctor for self-hosted Flagsmith Experimentation.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "module": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "types": "./src/index.ts"
+    },
+    "./vite": {
+      "import": "./src/vitePlugin.ts",
+      "types": "./src/vitePlugin.ts"
+    }
+  },
+  "peerDependencies": {
+    "@flagsmith/flagsmith": ">=12.4.0",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "keywords": [
+    "flagsmith",
+    "feature-flags",
+    "experimentation",
+    "ab-testing",
+    "devtools",
+    "bayesian"
+  ]
+}
